@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @KestraTest
 public class AppTokenTest extends AbstractGithubClientTest {
@@ -57,6 +58,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
         // 1. The mock returns a deterministic token shape tied to the installation id,
         //    verifying it ensures the JSON response was parsed correctly.
         assertThat(output.getToken()).isEqualTo("ghs_mocktoken_for_installation_52068731");
+        assertThat(output.getInstallationId()).isEqualTo("52068731");
         assertThat(output.getExpiresAt()).isEqualTo(Instant.parse("2099-12-31T23:59:59Z"));
 
         // 2. The Authorization header captured by the mock should carry a well-formed JWT.
@@ -72,6 +74,155 @@ public class AppTokenTest extends AbstractGithubClientTest {
         String payloadSegment = jwt.split("\\.")[1];
         String payloadJson = new String(Base64.getUrlDecoder().decode(payloadSegment), StandardCharsets.UTF_8);
         assertThat(payloadJson).contains("\"iss\":\"Iv23liccgbXX6rx5d4gV\"");
+    }
+
+    @Test
+    void resolvesInstallationFromOrganization() throws Exception {
+        String privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
+        MockController.installationLookupAuthorization = null;
+
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("kestra-io"))
+            .privateKey(Property.ofValue(privateKeyPem))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        AppToken.Output output = task.run(runContextFactory.of());
+
+        assertThat(output.getToken()).isEqualTo("ghs_mocktoken_for_installation_52068731");
+        assertThat(output.getInstallationId()).isEqualTo("52068731");
+        assertThat(MockController.installationLookupAuthorization).startsWith("Bearer ");
+        String jwt = MockController.installationLookupAuthorization.substring("Bearer ".length());
+        assertThat(jwt.split("\\.")).hasSize(3);
+        String payloadJson = new String(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), StandardCharsets.UTF_8);
+        assertThat(payloadJson).contains("\"iss\":\"Iv23liccgbXX6rx5d4gV\"");
+
+        // The token exchange is the last request the mock saw, and it must reuse the JWT signed for the lookup.
+        assertThat(MockController.headers.get("authorization")).isEqualTo(MockController.installationLookupAuthorization);
+    }
+
+    @Test
+    void blankInstallationIdIsTreatedAsUnsetWhenOrganizationIsSet() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .installationId(Property.ofValue(" "))
+            .organization(Property.ofValue("kestra-io"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThat(task.run(runContextFactory.of()).getInstallationId()).isEqualTo("52068731");
+    }
+
+    @Test
+    void blankOrganizationIsTreatedAsUnsetWhenInstallationIdIsSet() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .installationId(Property.ofValue("52068731"))
+            .organization(Property.ofValue(""))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThat(task.run(runContextFactory.of()).getInstallationId()).isEqualTo("52068731");
+    }
+
+    @Test
+    void rejectsWhenBothInstallationIdAndOrganizationAreBlank() {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .installationId(Property.ofValue(""))
+            .organization(Property.ofValue(" "))
+            .privateKey(Property.ofValue("unused"))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Set exactly one of `installationId` or `organization`.");
+    }
+
+    @Test
+    void endpointTrailingSlashIsIgnored() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("kestra-io"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI() + "/"))
+            .build();
+
+        assertThat(task.run(runContextFactory.of()).getInstallationId()).isEqualTo("52068731");
+        assertThat(MockController.lastPath).isEqualTo("/app/installations/52068731/access_tokens");
+    }
+
+    @Test
+    void rejectsWhenBothInstallationIdAndOrganizationAreSet() {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .installationId(Property.ofValue("52068731"))
+            .organization(Property.ofValue("kestra-io"))
+            .privateKey(Property.ofValue("unused"))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Set exactly one of `installationId` or `organization`.");
+    }
+
+    @Test
+    void rejectsWhenNeitherInstallationIdNorOrganizationIsSet() {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .privateKey(Property.ofValue("unused"))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Set exactly one of `installationId` or `organization`.");
+    }
+
+    @Test
+    void unknownOrganizationFailsClearly() throws Exception {
+        String privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
+
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("missing-org"))
+            .privateKey(Property.ofValue(privateKeyPem))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("GitHub App is not installed on organization missing-org");
+    }
+
+    @Test
+    void organizationLookupRejectedByGithubFailsWithStatus() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("unauthorized-org"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("GitHub installation lookup failed with HTTP 401");
+    }
+
+    @Test
+    void organizationLookupWithoutIdFails() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("no-id-org"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("GitHub response did not contain an installation `id` field.");
     }
 
     private static KeyPair generateRsaKeyPair() throws Exception {

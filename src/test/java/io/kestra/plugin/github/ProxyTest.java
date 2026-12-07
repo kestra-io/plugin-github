@@ -100,6 +100,42 @@ class ProxyTest extends AbstractGithubClientTest {
     }
 
     @Test
+    void appTokenOrganizationLookupGoesThroughAuthenticatedProxy() throws Exception {
+        try (var proxy = new AuthenticatedProxy(USERNAME, PASSWORD)) {
+            var output = AppToken.builder()
+                .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+                .organization(Property.ofValue("kestra-io"))
+                .privateKey(Property.ofValue(pkcs8Pem()))
+                .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+                .proxy(proxy(proxy.port(), PASSWORD))
+                .build()
+                .run(runContextFactory.of());
+
+            assertThat(output.getInstallationId()).isEqualTo("52068731");
+            assertThat(proxy.authenticatedUris).anyMatch(uri -> uri.endsWith("/orgs/kestra-io/installation"));
+            assertThat(proxy.authenticatedUris).anyMatch(uri -> uri.endsWith("/app/installations/52068731/access_tokens"));
+        }
+    }
+
+    @Test
+    void appTokenOrganizationLookupWithWrongProxyCredentialsFailsClearly() throws Exception {
+        try (var proxy = new AuthenticatedProxy(USERNAME, PASSWORD)) {
+            var task = AppToken.builder()
+                .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+                .organization(Property.ofValue("kestra-io"))
+                .privateKey(Property.ofValue(pkcs8Pem()))
+                .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+                .proxy(proxy(proxy.port(), "wrong-password"))
+                .build();
+
+            assertThatThrownBy(() -> task.run(runContextFactory.of()))
+                .hasStackTraceContaining("Proxy authentication failed (HTTP 407)")
+                .satisfies(e -> assertThat(stack(e)).doesNotContain("wrong-password"));
+            assertThat(proxy.authenticatedUris).isEmpty();
+        }
+    }
+
+    @Test
     void wrongCredentialsFailClearlyWithGithubApi() throws Exception {
         try (var proxy = new AuthenticatedProxy(USERNAME, PASSWORD)) {
             var task = commentBuilder().proxy(proxy(proxy.port(), "wrong-password")).build();
