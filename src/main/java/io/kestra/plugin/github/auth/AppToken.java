@@ -128,7 +128,11 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
 
     @Schema(
         title = "GitHub organization",
-        description = "Organization login whose GitHub App installation should be resolved via `GET /orgs/{org}/installation` using the App JWT. Mutually exclusive with `installationId`; exactly one of the two is required."
+        description = """
+            Organization login whose GitHub App installation should be resolved via `GET /orgs/{org}/installation` using the App JWT. \
+            Lets one GitHub App installed across several organizations issue tokens without mapping each organization to an installation ID. \
+            Only organizations are supported; for an App installed on a personal account, set `installationId` instead. \
+            Mutually exclusive with `installationId`; exactly one of the two is required."""
     )
     @PluginProperty(group = "main")
     private Property<String> organization;
@@ -215,45 +219,64 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
     }
 
     private String resolveInstallationId(RunContext runContext, GithubProxy.Client http, String endpoint, String organization, String jwt) throws Exception {
+        var lookup = lookupInstallation(runContext, http, endpoint + "/orgs/" + encodePathSegment(organization) + "/installation", jwt);
+
+        GithubProxy.checkStatus(runContext, this.proxy, lookup.status());
+        if (lookup.status() == 404) {
+            throw new IllegalStateException(
+                "GitHub App is not installed on organization " + organization + ". Install the App on " + organization
+                    + " or check the login. For a personal account, set installationId instead."
+            );
+        }
+        if (lookup.status() < 200 || lookup.status() >= 300) {
+            throw new IllegalStateException(lookupFailure(lookup.status()));
+        }
+        if (lookup.body() == null || lookup.body().isBlank()) {
+            throw new IllegalStateException("Empty response from the GitHub installation lookup for organization " + organization);
+        }
+
+        var body = MAPPER.readTree(lookup.body());
+        var id = body.get("id");
+        if (id == null || id.isNull() || id.asText().isBlank()) {
+            throw new IllegalStateException("GitHub response did not contain an installation `id` field.");
+        }
+        return id.asText();
+    }
+
+    private InstallationLookup lookupInstallation(RunContext runContext, GithubProxy.Client http, String uri, String jwt) throws Exception {
         var req = HttpRequest.builder()
-            .uri(URI.create(endpoint + "/orgs/" + encodePathSegment(organization) + "/installation"))
+            .uri(URI.create(uri))
             .method("GET")
             .addHeader("Authorization", "Bearer " + jwt)
             .addHeader("Accept", "application/vnd.github+json")
             .addHeader("X-GitHub-Api-Version", "2022-11-28")
             .build();
 
-        int status;
-        String responseBody = null;
         try {
             var resp = http.request(req, String.class);
-            status = resp.getStatus().getCode();
-            responseBody = resp.getBody();
+            return new InstallationLookup(resp.getStatus().getCode(), resp.getBody());
         } catch (HttpClientResponseException e) {
             // The client throws on non-2xx statuses instead of returning them, and a 404 here means the App is not installed
             if (e.getResponse() == null || e.getResponse().getStatus() == null) {
                 throw e;
             }
-            status = e.getResponse().getStatus().getCode();
+            var status = e.getResponse().getStatus().getCode();
             if (status != 404) {
                 runContext.logger().debug("GitHub installation lookup failed: {}", e.getMessage());
             }
+            return new InstallationLookup(status, null);
         }
+    }
 
-        GithubProxy.checkStatus(runContext, this.proxy, status);
-        if (status == 404) {
-            throw new IllegalStateException("GitHub App is not installed on organization " + organization);
-        }
-        if (status < 200 || status >= 300) {
-            throw new IllegalStateException("GitHub installation lookup failed with HTTP " + status);
-        }
+    private static String lookupFailure(int status) {
+        return switch (status) {
+            case 401 -> "GitHub installation lookup failed with HTTP 401: the App JWT was rejected, check clientId and privateKey.";
+            case 403 -> "GitHub installation lookup failed with HTTP 403: the request was forbidden, likely because the App lacks access to this organization or GitHub rate-limited it. Check the App installation, or set installationId.";
+            default -> "GitHub installation lookup failed with HTTP " + status + ". Check clientId, privateKey, and the organization login.";
+        };
+    }
 
-        var body = MAPPER.readTree(responseBody);
-        var id = body.get("id");
-        if (id == null || id.isNull() || id.asText().isBlank()) {
-            throw new IllegalStateException("GitHub response did not contain an installation `id` field.");
-        }
-        return id.asText();
+    private record InstallationLookup(int status, String body) {
     }
 
     private static String rendered(RunContext runContext, Property<String> property) throws Exception {
@@ -325,7 +348,8 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
 
         @Schema(
             title = "GitHub App installation ID",
-            description = "Installation id used to issue the token: the provided `installationId`, or the id resolved from `organization`."
+            description = """
+                Installation id used to issue the token: the provided `installationId`, or the id resolved from `organization`."""
         )
         private final String installationId;
     }

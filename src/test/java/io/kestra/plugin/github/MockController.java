@@ -812,6 +812,12 @@ public class MockController {
         if ("unauthorized-org".equals(org)) {
             return HttpResponse.<String>status(HttpStatus.UNAUTHORIZED).body("{\"message\":\"Bad credentials\"}");
         }
+        if ("forbidden-org".equals(org)) {
+            return HttpResponse.<String>status(HttpStatus.FORBIDDEN).body("{\"message\":\"Resource not accessible by integration\"}");
+        }
+        if ("empty-org".equals(org)) {
+            return HttpResponse.ok("");
+        }
         return HttpResponse.notFound("{\"message\":\"Not Found\"}");
     }
 

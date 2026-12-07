@@ -29,7 +29,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
         // Generate a throwaway RSA-2048 key pair so the test stays hermetic, no key files
         // committed, no shared fixtures, fresh material every run.
         KeyPair keyPair = generateRsaKeyPair();
-        String privateKeyPem = toPkcs8Pem((RSAPrivateKey) keyPair.getPrivate());
+        var privateKeyPem = toPkcs8Pem((RSAPrivateKey) keyPair.getPrivate());
 
         runAndAssert(privateKeyPem);
     }
@@ -40,7 +40,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
         // Re-encode the same key material as PKCS#1 to cover the wrapPkcs1InPkcs8 ASN.1 path
         // that PKCS#8 input skips entirely.
         KeyPair keyPair = generateRsaKeyPair();
-        String privateKeyPem = toPkcs1Pem((RSAPrivateKey) keyPair.getPrivate());
+        var privateKeyPem = toPkcs1Pem((RSAPrivateKey) keyPair.getPrivate());
 
         runAndAssert(privateKeyPem);
     }
@@ -53,7 +53,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
             .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
             .build();
 
-        AppToken.Output output = task.run(runContextFactory.of());
+        var output = task.run(runContextFactory.of());
 
         // 1. The mock returns a deterministic token shape tied to the installation id,
         //    verifying it ensures the JSON response was parsed correctly.
@@ -64,21 +64,21 @@ public class AppTokenTest extends AbstractGithubClientTest {
         // 2. The Authorization header captured by the mock should carry a well-formed JWT.
         //    The signing exercises the full PEM -> RSAPrivateKey -> SHA256withRSA path; if any
         //    step were broken, we'd never get a `Bearer xxx.yyy.zzz`-shaped value here.
-        String authHeader = MockController.headers.get("authorization");
+        var authHeader = MockController.headers.get("authorization");
         assertThat(authHeader).startsWith("Bearer ");
-        String jwt = authHeader.substring("Bearer ".length());
+        var jwt = authHeader.substring("Bearer ".length());
         assertThat(jwt.split("\\.")).hasSize(3);
 
         // 3. The JWT payload must carry the right `iss` claim (matches the App's client id).
         //    Decoding base64url without depending on a JWT library keeps the test JDK-only.
-        String payloadSegment = jwt.split("\\.")[1];
-        String payloadJson = new String(Base64.getUrlDecoder().decode(payloadSegment), StandardCharsets.UTF_8);
+        var payloadSegment = jwt.split("\\.")[1];
+        var payloadJson = new String(Base64.getUrlDecoder().decode(payloadSegment), StandardCharsets.UTF_8);
         assertThat(payloadJson).contains("\"iss\":\"Iv23liccgbXX6rx5d4gV\"");
     }
 
     @Test
     void resolvesInstallationFromOrganization() throws Exception {
-        String privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
+        var privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
         MockController.installationLookupAuthorization = null;
 
         var task = AppToken.builder()
@@ -88,14 +88,14 @@ public class AppTokenTest extends AbstractGithubClientTest {
             .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
             .build();
 
-        AppToken.Output output = task.run(runContextFactory.of());
+        var output = task.run(runContextFactory.of());
 
         assertThat(output.getToken()).isEqualTo("ghs_mocktoken_for_installation_52068731");
         assertThat(output.getInstallationId()).isEqualTo("52068731");
         assertThat(MockController.installationLookupAuthorization).startsWith("Bearer ");
-        String jwt = MockController.installationLookupAuthorization.substring("Bearer ".length());
+        var jwt = MockController.installationLookupAuthorization.substring("Bearer ".length());
         assertThat(jwt.split("\\.")).hasSize(3);
-        String payloadJson = new String(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), StandardCharsets.UTF_8);
+        var payloadJson = new String(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), StandardCharsets.UTF_8);
         assertThat(payloadJson).contains("\"iss\":\"Iv23liccgbXX6rx5d4gV\"");
 
         // The token exchange is the last request the mock saw, and it must reuse the JWT signed for the lookup.
@@ -183,7 +183,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
 
     @Test
     void unknownOrganizationFailsClearly() throws Exception {
-        String privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
+        var privateKeyPem = toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate());
 
         var task = AppToken.builder()
             .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
@@ -194,7 +194,7 @@ public class AppTokenTest extends AbstractGithubClientTest {
 
         assertThatThrownBy(() -> task.run(runContextFactory.of()))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("GitHub App is not installed on organization missing-org");
+            .hasMessage("GitHub App is not installed on organization missing-org. Install the App on missing-org or check the login. For a personal account, set installationId instead.");
     }
 
     @Test
@@ -208,7 +208,35 @@ public class AppTokenTest extends AbstractGithubClientTest {
 
         assertThatThrownBy(() -> task.run(runContextFactory.of()))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("GitHub installation lookup failed with HTTP 401");
+            .hasMessage("GitHub installation lookup failed with HTTP 401: the App JWT was rejected, check clientId and privateKey.");
+    }
+
+    @Test
+    void organizationLookupForbiddenByGithubNamesTheFix() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("forbidden-org"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("GitHub installation lookup failed with HTTP 403: the request was forbidden, likely because the App lacks access to this organization or GitHub rate-limited it. Check the App installation, or set installationId.");
+    }
+
+    @Test
+    void organizationLookupWithEmptyBodyFailsClearly() throws Exception {
+        var task = AppToken.builder()
+            .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+            .organization(Property.ofValue("empty-org"))
+            .privateKey(Property.ofValue(toPkcs8Pem((RSAPrivateKey) generateRsaKeyPair().getPrivate())))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Empty response from the GitHub installation lookup for organization empty-org");
     }
 
     @Test
