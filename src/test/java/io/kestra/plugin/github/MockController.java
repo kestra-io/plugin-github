@@ -29,6 +29,7 @@ public class MockController {
     public static volatile boolean archiveRenamed = false;
     public static volatile boolean archiveRateLimited = false;
     public static volatile String renamedAuthorization;
+    public static volatile String installationLookupAuthorization;
     public static final byte[] TAR_BYTES = "kestra-tar".getBytes(StandardCharsets.UTF_8);
     public static final byte[] ZIP_BYTES = "kestra-zip".getBytes(StandardCharsets.UTF_8);
 
@@ -789,6 +790,35 @@ public class MockController {
         } catch (Exception e) {
             return HttpResponse.serverError("{\"errors\":[{\"message\":\"mock error\"}]}");
         }
+    }
+
+    @Get("/orgs/{org}/installation")
+    public HttpResponse<String> orgInstallation(HttpRequest<?> request, @PathVariable String org) {
+        capture(request);
+        installationLookupAuthorization = headers.get("authorization");
+        if ("kestra-io".equals(org)) {
+            return HttpResponse.ok("""
+                {
+                  "id": 52068731,
+                  "account": {"login": "kestra-io", "type": "Organization"},
+                  "target_type": "Organization",
+                  "app_slug": "kestra"
+                }
+                """);
+        }
+        if ("no-id-org".equals(org)) {
+            return HttpResponse.ok("{\"target_type\":\"Organization\"}");
+        }
+        if ("unauthorized-org".equals(org)) {
+            return HttpResponse.<String>status(HttpStatus.UNAUTHORIZED).body("{\"message\":\"Bad credentials\"}");
+        }
+        if ("forbidden-org".equals(org)) {
+            return HttpResponse.<String>status(HttpStatus.FORBIDDEN).body("{\"message\":\"Resource not accessible by integration\"}");
+        }
+        if ("empty-org".equals(org)) {
+            return HttpResponse.ok("");
+        }
+        return HttpResponse.notFound("{\"message\":\"Not Found\"}");
     }
 
     @Post("/app/installations/{installationId}/access_tokens")

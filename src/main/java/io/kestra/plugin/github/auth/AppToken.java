@@ -2,6 +2,7 @@ package io.kestra.plugin.github.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.kestra.core.http.HttpRequest;
+import io.kestra.core.http.client.HttpClientResponseException;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -27,6 +28,7 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 
 import java.io.StringReader;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.Signature;
 import java.security.interfaces.RSAPrivateKey;
@@ -68,6 +70,21 @@ import java.util.Map;
                    """
         ),
         @Example(
+            title = "Resolve the installation from an organization login.",
+            full = true,
+            code = """
+                   id: github_app_token_organization
+                   namespace: company.team
+
+                   tasks:
+                     - id: token
+                       type: io.kestra.plugin.github.auth.AppToken
+                       clientId: "{{ secret('GITHUB_APP_CLIENT_ID') }}"
+                       organization: kestra-io
+                       privateKey: "{{ secret('GITHUB_APP_PRIVATE_KEY') }}"
+                   """
+        ),
+        @Example(
             title = "Issue an installation token through an authenticated HTTP proxy.",
             full = true,
             code = """
@@ -104,11 +121,24 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
 
     @Schema(
         title = "GitHub App installation ID",
-        description = "Numeric installation identifier under the target user or organization. Find it under Settings → Integrations → Applications → Installed GitHub Apps → Configure (the number at the end of the URL)."
+        description = """
+            Numeric installation identifier under the target user or organization. \
+            Find it under Settings → Integrations → Applications → Installed GitHub Apps → Configure (the number at the end of the URL). \
+            Optional when `organization` is set; exactly one of `installationId` or `organization` is required."""
     )
-    @NotNull
     @PluginProperty(group = "main")
     private Property<String> installationId;
+
+    @Schema(
+        title = "GitHub organization",
+        description = """
+            Organization login whose GitHub App installation should be resolved via `GET /orgs/{org}/installation` using the App JWT. \
+            Lets one GitHub App installed across several organizations issue tokens without mapping each organization to an installation ID. \
+            Only organizations are supported; for an App installed on a personal account, set `installationId` instead. \
+            Mutually exclusive with `installationId`; exactly one of the two is required."""
+    )
+    @PluginProperty(group = "main")
+    private Property<String> organization;
 
     @Schema(
         title = "GitHub App private key",
@@ -139,22 +169,32 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
         var logger = runContext.logger();
 
         var rClientId = runContext.render(this.clientId).as(String.class).orElseThrow();
-        var rInstallationId = runContext.render(this.installationId).as(String.class).orElseThrow();
+        var rInstallationId = rendered(runContext, this.installationId);
+        var rOrganization = rendered(runContext, this.organization);
+        if ((rInstallationId == null) == (rOrganization == null)) {
+            throw new IllegalArgumentException("Set exactly one of `installationId` or `organization`.");
+        }
+
         var rPrivateKey = runContext.render(this.privateKey).as(String.class).orElseThrow();
-        var rEndpoint = runContext.render(this.endpoint).as(String.class).orElse(DEFAULT_ENDPOINT);
+        var rEndpoint = runContext.render(this.endpoint).as(String.class).orElse(DEFAULT_ENDPOINT).replaceFirst("/+$", "");
 
         var jwt = signJwt(rClientId, rPrivateKey);
         logger.debug("Signed JWT for GitHub App client {}", rClientId);
 
-        var req = HttpRequest.builder()
-            .uri(URI.create(rEndpoint + "/app/installations/" + rInstallationId + "/access_tokens"))
-            .method("POST")
-            .addHeader("Authorization", "Bearer " + jwt)
-            .addHeader("Accept", "application/vnd.github+json")
-            .addHeader("X-GitHub-Api-Version", "2022-11-28")
-            .build();
-
         try (var http = new GithubProxy.Client(runContext, this.proxy, GithubProxy.httpConfiguration(runContext, this.proxy).build())) {
+            if (rInstallationId == null) {
+                rInstallationId = resolveInstallationId(runContext, http, rEndpoint, rOrganization, jwt);
+                logger.info("Resolved GitHub App installation {} for organization {}", rInstallationId, rOrganization);
+            }
+
+            var req = HttpRequest.builder()
+                .uri(URI.create(rEndpoint + "/app/installations/" + rInstallationId + "/access_tokens"))
+                .method("POST")
+                .addHeader("Authorization", "Bearer " + jwt)
+                .addHeader("Accept", "application/vnd.github+json")
+                .addHeader("X-GitHub-Api-Version", "2022-11-28")
+                .build();
+
             var resp = http.request(req, String.class);
 
             var status = resp.getStatus().getCode();
@@ -176,8 +216,81 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
             return Output.builder()
                 .token(body.get("token").asText())
                 .expiresAt(body.has("expires_at") ? Instant.parse(body.get("expires_at").asText()) : null)
+                .installationId(rInstallationId)
                 .build();
         }
+    }
+
+    private String resolveInstallationId(RunContext runContext, GithubProxy.Client http, String endpoint, String organization, String jwt) throws Exception {
+        var lookup = lookupInstallation(runContext, http, endpoint + "/orgs/" + encodePathSegment(organization) + "/installation", jwt);
+
+        GithubProxy.checkStatus(runContext, this.proxy, lookup.status());
+        if (lookup.status() == 404) {
+            throw new IllegalStateException(
+                "GitHub App is not installed on organization " + organization + ". Install the App on " + organization
+                    + " or check the login. For a personal account, set installationId instead."
+            );
+        }
+        if (lookup.status() < 200 || lookup.status() >= 300) {
+            throw new IllegalStateException(lookupFailure(lookup.status()));
+        }
+        if (lookup.body() == null || lookup.body().isBlank()) {
+            throw new IllegalStateException("Empty response from the GitHub installation lookup for organization " + organization);
+        }
+
+        var body = MAPPER.readTree(lookup.body());
+        var id = body.get("id");
+        if (id == null || id.isNull() || id.asText().isBlank()) {
+            throw new IllegalStateException("GitHub response did not contain an installation `id` field.");
+        }
+        return id.asText();
+    }
+
+    private InstallationLookup lookupInstallation(RunContext runContext, GithubProxy.Client http, String uri, String jwt) throws Exception {
+        var req = HttpRequest.builder()
+            .uri(URI.create(uri))
+            .method("GET")
+            .addHeader("Authorization", "Bearer " + jwt)
+            .addHeader("Accept", "application/vnd.github+json")
+            .addHeader("X-GitHub-Api-Version", "2022-11-28")
+            .build();
+
+        try {
+            var resp = http.request(req, String.class);
+            return new InstallationLookup(resp.getStatus().getCode(), resp.getBody());
+        } catch (HttpClientResponseException e) {
+            // The client throws on non-2xx statuses instead of returning them, and a 404 here means the App is not installed
+            if (e.getResponse() == null || e.getResponse().getStatus() == null) {
+                throw e;
+            }
+            var status = e.getResponse().getStatus().getCode();
+            if (status != 404) {
+                runContext.logger().debug("GitHub installation lookup failed: {}", e.getMessage());
+            }
+            return new InstallationLookup(status, null);
+        }
+    }
+
+    private static String lookupFailure(int status) {
+        return switch (status) {
+            case 401 -> "GitHub installation lookup failed with HTTP 401: the App JWT was rejected, check clientId and privateKey.";
+            case 403 -> "GitHub installation lookup failed with HTTP 403: the request was forbidden, likely because the App lacks access to this organization or GitHub rate-limited it. Check the App installation, or set installationId.";
+            default -> "GitHub installation lookup failed with HTTP " + status + ". Check clientId, privateKey, and the organization login.";
+        };
+    }
+
+    private record InstallationLookup(int status, String body) {
+    }
+
+    private static String rendered(RunContext runContext, Property<String> property) throws Exception {
+        if (property == null) {
+            return null;
+        }
+        return runContext.render(property).as(String.class).filter(value -> !value.isBlank()).orElse(null);
+    }
+
+    private static String encodePathSegment(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private static String signJwt(String clientId, String pem) throws Exception {
@@ -235,5 +348,12 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
             description = "Instant at which GitHub will reject the token, parsed from the API response."
         )
         private final Instant expiresAt;
+
+        @Schema(
+            title = "GitHub App installation ID",
+            description = """
+                Installation id used to issue the token: the provided `installationId`, or the id resolved from `organization`."""
+        )
+        private final String installationId;
     }
 }
