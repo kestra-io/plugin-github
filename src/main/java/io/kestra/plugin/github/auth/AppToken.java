@@ -121,7 +121,10 @@ public class AppToken extends Task implements RunnableTask<AppToken.Output> {
 
     @Schema(
         title = "GitHub App installation ID",
-        description = "Numeric installation identifier under the target user or organization. Find it under Settings → Integrations → Applications → Installed GitHub Apps → Configure (the number at the end of the URL). Optional when `organization` is set; exactly one of `installationId` or `organization` is required."
+        description = """
+            Numeric installation identifier under the target user or organization. \
+            Find it under Settings → Integrations → Applications → Installed GitHub Apps → Configure (the number at the end of the URL). \
+            Optional when `organization` is set; exactly one of `installationId` or `organization` is required."""
     )
     @PluginProperty(group = "main")
     private Property<String> installationId;
