@@ -22,10 +22,11 @@ repositories {
     maven { url "https://repo.jenkins-ci.org/releases/"}
 }
 
+final targetJavaVersion = JavaVersion.VERSION_25
+
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
+    sourceCompatibility = targetJavaVersion
+    targetCompatibility = targetJavaVersion
 }
 
 group "io.kestra.plugin"
