@@ -27,7 +27,10 @@ import java.time.Instant;
 @NoArgsConstructor
 @Schema(
     title = "Issue a GitHub App installation access token",
-    description = "Signs an RS256 JWT with a GitHub App's RSA private key and exchanges it at the GitHub Apps API for a 1-hour installation token. Use the returned `token` as the `appInstallationToken` input on downstream `io.kestra.plugin.github.*` tasks, or as the `Authorization: Bearer ...` value on raw HTTP requests. To clone a repository with a GitHub App, use `io.kestra.plugin.github.Clone` with `githubApp`, which issues the token itself."
+    description = """
+        Signs an RS256 JWT with a GitHub App's RSA private key and exchanges it at the GitHub Apps API for a 1-hour installation token. \
+        Use the returned `token` as the `appInstallationToken` input on downstream `io.kestra.plugin.github.*` tasks, or as the `Authorization: Bearer ...` value on raw HTTP requests. \
+        To clone a repository with a GitHub App, use `io.kestra.plugin.github.repositories.Clone` with `githubApp`, which issues the token itself."""
 )
 @Plugin(
     examples = {

@@ -1,4 +1,4 @@
-package io.kestra.plugin.github;
+package io.kestra.plugin.github.repositories;
 
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -48,7 +48,7 @@ import java.util.Locale;
 
                    tasks:
                      - id: clone
-                       type: io.kestra.plugin.github.Clone
+                       type: io.kestra.plugin.github.repositories.Clone
                        url: https://github.com/kestra-io/kestra
                        branch: develop
                        githubApp:
@@ -70,7 +70,7 @@ import java.util.Locale;
 
                    tasks:
                      - id: clone
-                       type: io.kestra.plugin.github.Clone
+                       type: io.kestra.plugin.github.repositories.Clone
                        url: https://github.com/kestra-io/kestra
                        branch: develop
                        username: "{{ secret('GITHUB_USERNAME') }}"
@@ -172,7 +172,9 @@ public class Clone extends AbstractClone {
     public static class GithubApp {
         @Schema(
             title = "GitHub App client ID",
-            description = "The fine-grained client identifier (`Iv23...`) or the numeric App ID. Used as the JWT `iss` claim when signing."
+            description = """
+                The fine-grained client identifier (`Iv23...`) or the numeric App ID. \
+                Used as the JWT `iss` claim when signing."""
         )
         @NotNull
         @PluginProperty(group = "connection")
@@ -180,21 +182,27 @@ public class Clone extends AbstractClone {
 
         @Schema(
             title = "GitHub App installation ID",
-            description = "Numeric installation identifier. Optional when `organization` is set; exactly one of `installationId` or `organization` is required."
+            description = """
+                Numeric installation identifier. \
+                Optional when `organization` is set; exactly one of `installationId` or `organization` is required."""
         )
         @PluginProperty(group = "connection")
         private Property<String> installationId;
 
         @Schema(
             title = "GitHub organization",
-            description = "Organization login whose App installation is resolved with the App JWT. Only organizations are supported; for a personal account set `installationId`. Mutually exclusive with `installationId`."
+            description = """
+                Organization login whose App installation is resolved with the App JWT. \
+                Only organizations are supported; for a personal account set `installationId`. \
+                Mutually exclusive with `installationId`."""
         )
         @PluginProperty(group = "connection")
         private Property<String> organization;
 
         @Schema(
             title = "GitHub App private key",
-            description = "PEM-encoded RSA private key of the GitHub App, in PKCS#1 or PKCS#8 format."
+            description = """
+                PEM-encoded RSA private key of the GitHub App, in PKCS#1 or PKCS#8 format."""
         )
         @NotNull
         @PluginProperty(group = "connection", secret = true)
@@ -203,7 +211,9 @@ public class Clone extends AbstractClone {
 
         @Schema(
             title = "GitHub API endpoint",
-            description = "GitHub or GitHub Enterprise Server API base URL used to issue the token, such as `https://ghe.acme.com/api/v3`. Defaults to `https://api.github.com`."
+            description = """
+                GitHub or GitHub Enterprise Server API base URL used to issue the token, such as `https://ghe.acme.com/api/v3`. \
+                Defaults to `https://api.github.com`."""
         )
         @Builder.Default
         @PluginProperty(group = "connection")

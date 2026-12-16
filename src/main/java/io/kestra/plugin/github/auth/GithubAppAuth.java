@@ -23,10 +23,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 
-/**
- * GitHub App authentication shared by {@link AppToken} and the Git {@code Clone} task:
- * signs the App JWT, resolves the installation and exchanges the JWT for an installation token.
- */
 public final class GithubAppAuth {
     public static final String DEFAULT_ENDPOINT = "https://api.github.com";
     private static final ObjectMapper MAPPER = JacksonMapper.ofJson();

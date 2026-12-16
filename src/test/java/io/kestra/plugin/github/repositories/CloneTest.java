@@ -1,8 +1,10 @@
-package io.kestra.plugin.github;
+package io.kestra.plugin.github.repositories;
 
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.github.AbstractGithubClientTest;
+import io.kestra.plugin.github.MockController;
 import jakarta.inject.Inject;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.TransportCommand;
@@ -201,6 +203,7 @@ class CloneTest extends AbstractGithubClientTest {
         return repo;
     }
 
+    // TransportCommand exposes no getter for its credentials provider, and a file:// clone never calls it
     private static CredentialsProvider credentialsProvider(TransportCommand<?, ?> command) throws Exception {
         var field = TransportCommand.class.getDeclaredField("credentialsProvider");
         field.setAccessible(true);
