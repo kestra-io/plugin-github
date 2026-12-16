@@ -1,5 +1,6 @@
 package io.kestra.plugin.github.repositories;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -7,6 +8,7 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.git.shared.AbstractClone;
 import io.kestra.plugin.git.shared.services.CloneService;
+import io.kestra.plugin.github.GithubProxy;
 import io.kestra.plugin.github.auth.GithubAppAuth;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -35,6 +37,7 @@ import java.util.Locale;
         When `githubApp` is set, a fresh installation access token is issued on every run and used as the HTTP password \
         with the `x-access-token` username. The token is passed to Git through a credentials provider only: it is never \
         written in the repository URL nor in the cached `.git/config`. \
+        `cloneSubmodules` is not supported with `githubApp`. \
         Without `githubApp`, use `username` and `password` (personal access token) or `privateKey` (SSH) as with `io.kestra.plugin.git.Clone`."""
 )
 @Plugin(
@@ -86,7 +89,7 @@ public class Clone extends AbstractClone {
         title = "GitHub App credentials",
         description = """
             Authenticates the clone as a GitHub App installation instead of a user. The App must be installed on the repository to clone. \
-            Mutually exclusive with `username`, `password` and `privateKey`."""
+            Mutually exclusive with `username`, `password`, `privateKey` and `cloneSubmodules: true`."""
     )
     @Valid
     @PluginProperty(group = "connection")
@@ -116,6 +119,7 @@ public class Clone extends AbstractClone {
     // The token lives only on this copy so a retry of the task mints a new one.
     Clone withInstallationToken(RunContext runContext) throws Exception {
         rejectConflictingCredentials();
+        rejectSubmodules(runContext);
 
         var installationToken = GithubAppAuth.issueInstallationToken(
             runContext,
@@ -124,7 +128,7 @@ public class Clone extends AbstractClone {
             this.githubApp.getOrganization(),
             this.githubApp.getPrivateKey(),
             this.githubApp.getEndpoint(),
-            null
+            this.githubApp.getProxy()
         );
 
         return this.toBuilder()
@@ -132,6 +136,16 @@ public class Clone extends AbstractClone {
             .username(Property.ofValue(TOKEN_USERNAME))
             .password(Property.ofValue(installationToken.token()))
             .build();
+    }
+
+    // The parent reuses the HTTP credentials for every submodule remote, so the token would reach any submodule host.
+    private void rejectSubmodules(RunContext runContext) throws Exception {
+        if (this.cloneSubmodules != null && runContext.render(this.cloneSubmodules).as(Boolean.class).orElse(false)) {
+            throw new IllegalArgumentException(
+                "`githubApp` cannot be combined with `cloneSubmodules: true`, because the installation token would be sent to every submodule host. "
+                    + "Use a personal access token with `username` and `password`, or chain `io.kestra.plugin.github.auth.AppToken` for submodules."
+            );
+        }
     }
 
     private void rejectConflictingCredentials() {
@@ -218,5 +232,12 @@ public class Clone extends AbstractClone {
         @Builder.Default
         @PluginProperty(group = "connection")
         private Property<String> endpoint = Property.ofValue(GithubAppAuth.DEFAULT_ENDPOINT);
+
+        @Schema(
+            title = "Proxy configuration",
+            description = GithubProxy.PROXY_PROPERTY_DESCRIPTION + " Applies to the installation token request only, not to the Git operations."
+        )
+        @PluginProperty(group = "connection")
+        private ProxyConfiguration proxy;
     }
 }

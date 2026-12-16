@@ -1,5 +1,6 @@
 package io.kestra.plugin.github.repositories;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
@@ -127,6 +128,39 @@ class CloneTest extends AbstractGithubClientTest {
         assertThatThrownBy(() -> task.run(runContextFactory.of()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("`privateKey`");
+    }
+
+    @Test
+    void rejectsGithubAppWithSubmodules() {
+        var task = appClone("file:///unused", Property.ofValue("52068731"), null).toBuilder()
+            .cloneSubmodules(Property.ofValue(true))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("`cloneSubmodules: true`");
+        assertThat(MockController.lastPath).isNull();
+    }
+
+    @Test
+    void githubAppProxyIsUsedForTheTokenRequest() {
+        var base = appClone("file:///unused", Property.ofValue("52068731"), null);
+        var app = base.getGithubApp();
+        var task = base.toBuilder()
+            .githubApp(Clone.GithubApp.builder()
+                .clientId(app.getClientId())
+                .installationId(app.getInstallationId())
+                .privateKey(app.getPrivateKey())
+                .endpoint(app.getEndpoint())
+                .proxy(ProxyConfiguration.builder().address(Property.ofValue("proxy.acme.com")).port(Property.ofValue(3128)).build())
+                .build())
+            .build();
+
+        // an address with the default DIRECT type is rejected by the proxy helper, which proves the proxy reaches the token call
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("proxy.type");
+        assertThat(MockController.lastPath).isNull();
     }
 
     @Test
