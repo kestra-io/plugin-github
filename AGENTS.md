@@ -25,6 +25,7 @@ Single-module plugin. Source packages under `io.kestra.plugin`:
 - `io.kestra.plugin.github.actions.ListRuns`
 - `io.kestra.plugin.github.actions.RunWorkflow`
 - `io.kestra.plugin.github.actions.Trigger`
+- `io.kestra.plugin.github.Clone`
 - `io.kestra.plugin.github.auth.AppToken`
 - `io.kestra.plugin.github.code.Search`
 - `io.kestra.plugin.github.commits.Search`
@@ -43,6 +44,7 @@ Single-module plugin. Source packages under `io.kestra.plugin`:
 
 ```
 plugin-github/
+├── src/main/java/io/kestra/plugin/github/Clone.java
 ├── src/main/java/io/kestra/plugin/github/auth/
 ├── src/main/java/io/kestra/plugin/github/projects/
 ├── src/main/java/io/kestra/plugin/github/users/
