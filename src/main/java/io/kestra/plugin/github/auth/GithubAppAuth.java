@@ -44,14 +44,16 @@ public final class GithubAppAuth {
     ) throws Exception {
         var logger = runContext.logger();
 
-        var rClientId = runContext.render(clientId).as(String.class).orElseThrow();
+        var rClientId = runContext.render(clientId).as(String.class).filter(value -> !value.isBlank())
+            .orElseThrow(() -> new IllegalArgumentException("`clientId` rendered to an empty value. Set the GitHub App client ID."));
         var rInstallationId = rendered(runContext, installationId);
         var rOrganization = rendered(runContext, organization);
         if ((rInstallationId == null) == (rOrganization == null)) {
             throw new IllegalArgumentException("Set exactly one of `installationId` or `organization`.");
         }
 
-        var rPrivateKey = runContext.render(privateKey).as(String.class).orElseThrow();
+        var rPrivateKey = runContext.render(privateKey).as(String.class).filter(value -> !value.isBlank())
+            .orElseThrow(() -> new IllegalArgumentException("`privateKey` rendered to an empty value. Set the GitHub App PEM private key, for example with a secret."));
         var rEndpoint = runContext.render(endpoint).as(String.class).orElse(DEFAULT_ENDPOINT).replaceFirst("/+$", "");
 
         var jwt = signJwt(rClientId, rPrivateKey);
@@ -80,6 +82,10 @@ public final class GithubAppAuth {
                 throw new IllegalStateException(
                     "GitHub installation token exchange failed with HTTP " + status
                 );
+            }
+
+            if (resp.getBody() == null || resp.getBody().isBlank()) {
+                throw new IllegalStateException("Empty response from the GitHub installation token exchange for installation " + rInstallationId);
             }
 
             var body = MAPPER.readTree(resp.getBody());

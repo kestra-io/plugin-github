@@ -139,6 +139,22 @@ class CloneTest extends AbstractGithubClientTest {
     }
 
     @Test
+    void emptyPrivateKeyNamesTheField() {
+        var base = appClone("file:///unused", Property.ofValue("52068731"), null);
+        var task = base.toBuilder()
+            .githubApp(Clone.GithubApp.builder()
+                .clientId(Property.ofValue("Iv23liccgbXX6rx5d4gV"))
+                .installationId(Property.ofValue("52068731"))
+                .privateKey(Property.ofValue(""))
+                .build())
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContextFactory.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("`privateKey`");
+    }
+
+    @Test
     void unknownOrganizationSurfacesAppTokenMessage() {
         var task = appClone("file:///unused", null, Property.ofValue("missing-org"));
 

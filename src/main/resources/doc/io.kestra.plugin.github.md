@@ -10,7 +10,7 @@ Set `oauthToken` to a GitHub Personal Access Token (PAT) or a GitHub App install
 
 ## Proxy
 
-Every task except `repositories.Clone`, the `Trigger` and `AppToken` accept an optional `proxy` property. It is active when `proxy.address` is set, and `proxy.type` must then be `HTTP` (or `SOCKS`): the default `DIRECT` with an address is rejected. Set `proxy.username` and `proxy.password` (as secrets) for Basic proxy authentication; SOCKS proxies do not support credentials.
+The `Trigger`, `AppToken` and every task except `repositories.Clone` accept an optional `proxy` property. It is active when `proxy.address` is set, and `proxy.type` must then be `HTTP` (or `SOCKS`): the default `DIRECT` with an address is rejected. Set `proxy.username` and `proxy.password` (as secrets) for Basic proxy authentication; SOCKS proxies do not support credentials.
 
 ## Tasks
 
@@ -19,3 +19,5 @@ Every task except `repositories.Clone`, the `Trigger` and `AppToken` accept an o
 Beyond dispatching, `actions.RunWorkflow` can wait for the run to finish (`wait: true`) and returns its `runId`, `htmlUrl`, `status` and `conclusion`. `actions.GetRun` and `actions.ListRuns` read runs back, including jobs, and the polling trigger `actions.Trigger` starts a flow when workflow runs complete.
 
 For data retrieval and reporting, the `Search` tasks under `code`, `commits`, `issues`, `pulls`, `repositories`, `users`, and `topics` query the GitHub search API and return results as Kestra outputs for downstream processing. `repositories.DownloadArchive` downloads a zip or gzip-compressed tar archive for a commit, branch, or tag into Kestra internal storage. It works without a token for public repositories, under GitHub's anonymous rate limit.
+
+`repositories.Clone` clones a repository into the working directory with the behavior of `io.kestra.plugin.git.Clone`. `url` is required. Authenticate with `githubApp` (the `githubApp.privateKey` is a secret, store it with `{{ secret('GITHUB_APP_PRIVATE_KEY') }}`), with `username` and `password` (PAT), or with an SSH `privateKey`.
