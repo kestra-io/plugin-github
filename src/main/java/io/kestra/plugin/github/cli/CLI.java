@@ -1,0 +1,149 @@
+package io.kestra.plugin.github.cli;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.models.annotations.Example;
+import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.core.models.property.Property;
+import io.kestra.core.models.tasks.RunnableTask;
+import io.kestra.core.models.tasks.runners.TaskRunner;
+import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.scripts.exec.AbstractExecScript;
+import io.kestra.plugin.scripts.exec.scripts.models.DockerOptions;
+import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
+import io.kestra.plugin.scripts.runner.docker.Docker;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import lombok.*;
+import lombok.experimental.SuperBuilder;
+
+@SuperBuilder
+@ToString(callSuper = false)
+@EqualsAndHashCode
+@Getter
+@NoArgsConstructor
+@Schema(
+    title = "Run GitHub CLI commands in a task runner",
+    description = "Executes one or more `gh` commands via the configured task runner (Docker by default). The token is exposed as `GH_TOKEN`. Values set in `env` override it."
+)
+@Plugin(
+    examples = {
+        @Example(
+            full = true,
+            title = "Apply the security baseline to a repository with gh-secure",
+            code = """
+                id: github_secure_repo
+                namespace: company.team
+
+                tasks:
+                  - id: gh_secure
+                    type: io.kestra.plugin.github.cli.CLI
+                    token: "{{ secret('GITHUB_TOKEN') }}"
+                    commands:
+                      - gh extension install GitHubSecurityLab/gh-secure
+                      - gh secure --dry-run
+                """
+        ),
+        @Example(
+            full = true,
+            title = "Call the API and keep the result as an output file",
+            code = """
+                id: github_cli_api
+                namespace: company.team
+
+                tasks:
+                  - id: gh_api
+                    type: io.kestra.plugin.github.cli.CLI
+                    token: "{{ secret('GITHUB_TOKEN') }}"
+                    outputFiles:
+                      - releases.json
+                    commands:
+                      - gh api repos/kestra-io/kestra/releases > releases.json
+                """
+        )
+    }
+)
+public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput> {
+    private static final String DEFAULT_IMAGE = "serversideup/github-cli:latest";
+
+    @Schema(
+        title = "GitHub token",
+        description = "Personal access token or app installation token, exported as `GH_TOKEN`"
+    )
+    @PluginProperty(secret = true, group = "connection")
+    @ToString.Exclude
+    protected Property<String> token;
+
+    @Schema(
+        title = "Commands",
+        description = "Shell commands executed through the `interpreter` (`/bin/sh -c` by default), rendered before execution."
+    )
+    @NotNull
+    @PluginProperty(group = "main")
+    protected Property<List<String>> commands;
+
+    @Schema(
+        title = "Task runner",
+        description = "Runner plugin configuration; defaults to Docker"
+    )
+    @PluginProperty(group = "execution")
+    @Builder.Default
+    @Valid
+    private TaskRunner<?> taskRunner = Docker.instance();
+
+    @Schema(
+        title = "Container image",
+        description = "Used when the task runner is container-based; defaults to serversideup/github-cli"
+    )
+    @Builder.Default
+    @PluginProperty(group = "execution")
+    private Property<String> containerImage = Property.ofValue(DEFAULT_IMAGE);
+
+    @Schema(
+        title = "Fail fast on the first failing command",
+        description = "If true, `set -e` is prepended to the script, so the first failing command stops the run. Defaults to false."
+    )
+    @Builder.Default
+    @PluginProperty(group = "execution")
+    protected Property<Boolean> failFast = Property.ofValue(false);
+
+    @Override
+    public ScriptOutput run(RunContext runContext) throws Exception {
+        var commands = this.commands(runContext)
+            .withInterpreter(this.getInterpreter())
+            .withBeforeCommands(this.getBeforeCommands())
+            .withBeforeCommandsWithOptions(true)
+            .withCommands(this.commands);
+
+        return commands
+            .withEnv(this.getEnv(runContext))
+            .run();
+    }
+
+    @Override
+    protected DockerOptions injectDefaults(RunContext runContext, DockerOptions original) {
+        return original;
+    }
+
+    private Map<String, String> getEnv(RunContext runContext) throws IllegalVariableEvaluationException {
+        Map<String, String> envs = new HashMap<>();
+
+        if (token != null) {
+            envs.put("GH_TOKEN", runContext.render(this.token).as(String.class).orElseThrow());
+        }
+
+        // User env goes last, so it overrides GH_TOKEN
+        var renderedEnv = runContext.render(this.env).asMap(String.class, String.class);
+        if (!renderedEnv.isEmpty()) {
+            envs.putAll(renderedEnv);
+        }
+
+        return envs;
+    }
+}
