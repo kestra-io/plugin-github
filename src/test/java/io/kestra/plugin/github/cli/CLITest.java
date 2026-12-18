@@ -152,13 +152,7 @@ class CLITest {
             .type(CLI.class.getName())
             .taskRunner(Process.instance())
             .oauthToken(Property.ofExpression("{{ inputs.token }}"))
-            .commands(
-                Property.ofValue(
-                    List.of(
-                        "test \"$GH_TOKEN\" = \"rendered-token\""
-                    )
-                )
-            )
+            .commands(Property.ofExpression("[\"test $GH_TOKEN = rendered-token\", \"test {{ inputs.word }} = hello\"]"))
             .build();
 
         var runContext = TestsUtils.mockRunContext(runContextFactory, task, Map.of("token", "rendered-token", "word", "hello"));

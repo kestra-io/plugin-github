@@ -98,7 +98,9 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
 
     @Schema(
         title = "Task runner",
-        description = "Runner plugin configuration; defaults to Docker"
+        description = """
+            Runner plugin configuration; defaults to Docker.
+            """
     )
     @PluginProperty(group = "execution")
     @Builder.Default
