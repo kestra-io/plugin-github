@@ -4,7 +4,7 @@ Use the GitHub REST API from Kestra flows to automate issues, pull requests, Act
 
 ## Authentication
 
-Set `oauthToken` to a GitHub Personal Access Token (PAT) or a GitHub App installation token. Fine-grained PATs are preferred — scope them to the minimum repositories and permissions needed. Store the token in a [secret](https://kestra.io/docs/concepts/secret) and reference it with `{{ secret('GITHUB_TOKEN') }}`.
+Set `oauthToken` to a GitHub Personal Access Token (PAT) or a GitHub App installation token. Fine-grained PATs are preferred — scope them to the minimum repositories and permissions needed. Store the token in a [secret](https://kestra.io/docs/concepts/secret) and reference it with `{{ secret('GITHUB_TOKEN') }}`. The `cli.CLI` task uses the same `oauthToken` and exports it to the `gh` command line as `GH_TOKEN`. Values set in the task's `env` override it. For GitHub Enterprise Server, set `GH_HOST` in `env`, because `cli.CLI` has no `endpoint` property.
 
 ## Proxy
 
@@ -17,3 +17,5 @@ Every task, the `Trigger` and `AppToken` accept an optional `proxy` property. It
 Beyond dispatching, `actions.RunWorkflow` can wait for the run to finish (`wait: true`) and returns its `runId`, `htmlUrl`, `status` and `conclusion`. `actions.GetRun` and `actions.ListRuns` read runs back, including jobs, and the polling trigger `actions.Trigger` starts a flow when workflow runs complete.
 
 For data retrieval and reporting, the `Search` tasks under `code`, `commits`, `issues`, `pulls`, `repositories`, `users`, and `topics` query the GitHub search API and return results as Kestra outputs for downstream processing. `repositories.DownloadArchive` downloads a zip or gzip-compressed tar archive for a commit, branch, or tag into Kestra internal storage. It works without a token for public repositories, under GitHub's anonymous rate limit.
+
+`cli.CLI` runs `gh` (GitHub CLI) commands in a task runner, Docker by default, for features that have no dedicated task, such as `gh api`, `gh release`, `gh run` or `gh` extensions. The default image is the community image `serversideup/github-cli`, pinned by digest. It receives your token, so set `containerImage` if you prefer an image you have vetted. Use `outputFiles` to keep a result, for example `gh api repos/kestra-io/kestra/releases > releases.json`.
