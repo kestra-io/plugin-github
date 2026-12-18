@@ -30,7 +30,7 @@ class CLITest {
             .id(IdUtils.create())
             .type(CLI.class.getName())
             .taskRunner(Process.instance())
-            .token(Property.ofValue("fake-token"))
+            .oauthToken(Property.ofValue("fake-token"))
             .commands(Property.ofValue(List.of("test \"$GH_TOKEN\" = \"fake-token\"")))
             .build();
 
@@ -47,7 +47,7 @@ class CLITest {
             .id(IdUtils.create())
             .type(CLI.class.getName())
             .taskRunner(Process.instance())
-            .token(Property.ofValue("from-token"))
+            .oauthToken(Property.ofValue("from-token"))
             .env(Property.ofValue(Map.of("GH_TOKEN", "from-env")))
             .commands(Property.ofValue(List.of("test \"$GH_TOKEN\" = \"from-env\"")))
             .build();
@@ -65,7 +65,7 @@ class CLITest {
             .id(IdUtils.create())
             .type(CLI.class.getName())
             .taskRunner(Process.instance())
-            .token(Property.ofValue("fake-token"))
+            .oauthToken(Property.ofValue("fake-token"))
             .commands(Property.ofValue(List.of("exit 1")))
             .build();
 
@@ -83,7 +83,7 @@ class CLITest {
             .id(IdUtils.create())
             .type(CLI.class.getName())
             .taskRunner(Process.instance())
-            .token(Property.ofValue("fake-token"))
+            .oauthToken(Property.ofValue("fake-token"))
             .outputFiles(Property.ofValue(List.of("result.txt")))
             .commands(Property.ofValue(List.of("echo hello > result.txt")))
             .build();
@@ -105,7 +105,7 @@ class CLITest {
         CLI task = CLI.builder()
             .id(IdUtils.create())
             .type(CLI.class.getName())
-            .token(Property.ofValue("fake-token"))
+            .oauthToken(Property.ofValue("fake-token"))
             .failFast(Property.ofValue(true))
             .commands(Property.ofValue(List.of(
                 "gh --version",
@@ -125,7 +125,7 @@ class CLITest {
         CLI task = CLI.builder()
             .id(IdUtils.create())
             .type(CLI.class.getName())
-            .token(Property.ofValue("super-secret-token"))
+            .oauthToken(Property.ofValue("super-secret-token"))
             .env(Property.ofValue(Map.of("SECRET_KEY", "super-secret-value")))
             .commands(Property.ofValue(List.of("gh --version")))
             .build();

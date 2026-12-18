@@ -30,7 +30,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Run GitHub CLI commands in a task runner",
-    description = "Executes one or more `gh` commands via the configured task runner (Docker by default). The token is exposed as `GH_TOKEN`. Values set in `env` override it."
+    description = "Executes one or more `gh` commands via the configured task runner (Docker by default). The oauthToken is exposed as `GH_TOKEN`. Values set in `env` override it."
 )
 @Plugin(
     examples = {
@@ -44,7 +44,7 @@ import lombok.experimental.SuperBuilder;
                 tasks:
                   - id: gh_secure
                     type: io.kestra.plugin.github.cli.CLI
-                    token: "{{ secret('GITHUB_TOKEN') }}"
+                    oauthToken: "{{ secret('GITHUB_TOKEN') }}"
                     commands:
                       - gh extension install GitHubSecurityLab/gh-secure
                       - gh secure --dry-run
@@ -60,7 +60,7 @@ import lombok.experimental.SuperBuilder;
                 tasks:
                   - id: gh_api
                     type: io.kestra.plugin.github.cli.CLI
-                    token: "{{ secret('GITHUB_TOKEN') }}"
+                    oauthToken: "{{ secret('GITHUB_TOKEN') }}"
                     outputFiles:
                       - releases.json
                     commands:
@@ -73,12 +73,15 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
     private static final String DEFAULT_IMAGE = "serversideup/github-cli@sha256:998563c7601d9180f0a0e247a585f2139cf675b0dcef8346e5f08abe7008feec";
 
     @Schema(
-        title = "GitHub token",
-        description = "Personal access token or app installation token, exported as `GH_TOKEN`"
+        title = "GitHub OAuth token",
+        description = """
+            GitHub personal access token or app installation token, exported as `GH_TOKEN`.
+            Values set in `env` override it.
+            """
     )
-    @PluginProperty(secret = true, group = "connection")
+    @PluginProperty(group = "connection", secret = true)
     @ToString.Exclude
-    protected Property<String> token;
+    protected Property<String> oauthToken;
 
     @Schema(
         title = "Commands",
@@ -135,17 +138,15 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
     }
 
     private Map<String, String> getEnv(RunContext runContext) throws IllegalVariableEvaluationException {
-        Map<String, String> envs = new HashMap<>();
+        var envs = new HashMap<String, String>();
 
-        if (token != null) {
-            envs.put("GH_TOKEN", runContext.render(this.token).as(String.class).orElseThrow());
-        }
+        runContext.render(this.oauthToken).as(String.class)
+            .filter(rToken -> !rToken.isBlank())
+            .ifPresent(rToken -> envs.put("GH_TOKEN", rToken));
 
-        // User env goes last, so it overrides GH_TOKEN
-        var renderedEnv = runContext.render(this.env).asMap(String.class, String.class);
-        if (!renderedEnv.isEmpty()) {
-            envs.putAll(renderedEnv);
-        }
+        // The user env goes last, so it overrides GH_TOKEN
+        var rEnv = runContext.render(this.env).asMap(String.class, String.class);
+        envs.putAll(rEnv);
 
         return envs;
     }
