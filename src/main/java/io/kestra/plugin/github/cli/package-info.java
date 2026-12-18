@@ -1,7 +1,7 @@
 @PluginSubGroup(
     title = "GitHub CLI",
     description = "This sub-group of plugins contains tasks to interact with the GitHub CLI (gh).",
-    categories = { PluginSubGroup.PluginCategory.CLOUD, PluginSubGroup.PluginCategory.DATA }
+    categories = { PluginSubGroup.PluginCategory.INFRASTRUCTURE, PluginSubGroup.PluginCategory.BUSINESS }
 )
 package io.kestra.plugin.github.cli;
 

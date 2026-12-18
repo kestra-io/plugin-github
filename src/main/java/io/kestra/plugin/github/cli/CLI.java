@@ -111,14 +111,6 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
     @PluginProperty(group = "execution")
     private Property<String> containerImage = Property.ofValue(DEFAULT_IMAGE);
 
-    @Schema(
-        title = "Fail fast on the first failing command",
-        description = "If true, `set -e` is prepended to the script, so the first failing command stops the run. Defaults to false."
-    )
-    @Builder.Default
-    @PluginProperty(group = "execution")
-    protected Property<Boolean> failFast = Property.ofValue(false);
-
     @Override
     public ScriptOutput run(RunContext runContext) throws Exception {
         var commands = this.commands(runContext)
