@@ -35,6 +35,7 @@ Single-module plugin. Source packages under `io.kestra.plugin`:
 - `io.kestra.plugin.github.projects.List`
 - `io.kestra.plugin.github.pulls.Create`
 - `io.kestra.plugin.github.pulls.Search`
+- `io.kestra.plugin.github.repositories.Clone`
 - `io.kestra.plugin.github.repositories.DownloadArchive`
 - `io.kestra.plugin.github.repositories.Search`
 - `io.kestra.plugin.github.topics.Search`
@@ -46,6 +47,7 @@ Single-module plugin. Source packages under `io.kestra.plugin`:
 plugin-github/
 ├── src/main/java/io/kestra/plugin/github/auth/
 ├── src/main/java/io/kestra/plugin/github/projects/
+├── src/main/java/io/kestra/plugin/github/repositories/
 ├── src/main/java/io/kestra/plugin/github/users/
 ├── src/test/java/io/kestra/plugin/github/projects/
 ├── src/test/java/io/kestra/plugin/github/users/
