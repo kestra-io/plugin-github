@@ -30,7 +30,10 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Run GitHub CLI commands in a task runner",
-    description = "Executes one or more `gh` commands via the configured task runner (Docker by default). The oauthToken is exposed as `GH_TOKEN`. Values set in `env` override it."
+    description = """
+        Executes one or more `gh` commands via the configured task runner (Docker by default).
+        The `oauthToken` is exposed as `GH_TOKEN`. Values set in `env` override it.
+        """
 )
 @Plugin(
     examples = {
@@ -85,7 +88,9 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
 
     @Schema(
         title = "Commands",
-        description = "Shell commands executed through the `interpreter` (`/bin/sh -c` by default), rendered before execution."
+        description = """
+        Shell commands executed through the `interpreter` (`/bin/sh -c` by default), rendered before execution.
+        """
     )
     @NotNull
     @PluginProperty(group = "main")
