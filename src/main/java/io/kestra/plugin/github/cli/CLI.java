@@ -70,7 +70,7 @@ import lombok.experimental.SuperBuilder;
     }
 )
 public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput> {
-    private static final String DEFAULT_IMAGE = "serversideup/github-cli:latest";
+    private static final String DEFAULT_IMAGE = "serversideup/github-cli@sha256:998563c7601d9180f0a0e247a585f2139cf675b0dcef8346e5f08abe7008feec";
 
     @Schema(
         title = "GitHub token",
@@ -99,7 +99,10 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
 
     @Schema(
         title = "Container image",
-        description = "Used when the task runner is container-based; defaults to serversideup/github-cli"
+        description = """
+            Used when the task runner is container-based. Defaults to the community image `serversideup/github-cli` (GitHub CLI 2.108.0), pinned by digest.
+            The image receives your GitHub token, so set your own image if you need another version or a source you have vetted.
+            """
     )
     @Builder.Default
     @PluginProperty(group = "execution")
