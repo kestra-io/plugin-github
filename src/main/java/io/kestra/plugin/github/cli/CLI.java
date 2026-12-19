@@ -39,7 +39,7 @@ import lombok.experimental.SuperBuilder;
     examples = {
         @Example(
             full = true,
-            title = "Apply the security baseline to a repository with gh-secure",
+            title = "Preview the security baseline of a repository with gh-secure",
             code = """
                 id: github_secure_repo
                 namespace: company.team
@@ -50,7 +50,9 @@ import lombok.experimental.SuperBuilder;
                     oauthToken: "{{ secret('GITHUB_TOKEN') }}"
                     commands:
                       - gh extension install GitHubSecurityLab/gh-secure
-                      - gh secure --dry-run
+                      # --repo is required because the task starts in an empty folder, --yes avoids the interactive prompt.
+                      # Remove --dry-run to apply the changes; the token needs admin rights on the repository.
+                      - gh secure --yes --dry-run --repo my-org/my-repo
                 """
         ),
         @Example(
