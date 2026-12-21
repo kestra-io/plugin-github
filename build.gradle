@@ -58,14 +58,14 @@ dependencies {
 
     // shared Git kernel (brings jgit and kestra-api-client transitively as `api`)
     // its published variant enforces io.kestra:platform, which would downgrade bouncycastle below the declared version
-    api('io.kestra.plugin:plugin-git-lib:1.5.1') {
+    api('io.kestra.plugin:plugin-git-lib:1.5.3') {
         exclude group: 'io.kestra', module: 'platform'
     }
 }
 
 // SEC-2093: github-api 1.330 pulls jackson-core 2.20.0 (async parser DoS), force a patched version
 configurations.all {
-    resolutionStrategy.force "com.fasterxml.jackson.core:jackson-core:2.23.0"
+    resolutionStrategy.force "com.fasterxml.jackson.core:jackson-core:2.23.1"
 }
 
 
