@@ -21,6 +21,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.kohsuke.github.GHEvent;
+import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHWorkflow;
 import org.kohsuke.github.GHWorkflowRun;
@@ -109,6 +110,20 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
     @ToString.Exclude
     private final AtomicBoolean isKilled = new AtomicBoolean(false);
 
+    @JsonIgnore
+    @Builder.Default
+    @Getter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private final Duration lookupTimeout = LOOKUP_TIMEOUT;
+
+    @JsonIgnore
+    @Builder.Default
+    @Getter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private final Duration lookupInterval = LOOKUP_INTERVAL;
+
     @Schema(
         title = "Target repository",
         description = "Repository in `owner/repo` format containing the workflow. The authenticated token must have access to this repository."
@@ -140,7 +155,7 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
 
     @Schema(
         title = "Wait for completion",
-        description = "When `true`, looks for the created run for up to 30 seconds, then polls it until it is completed. When `false` (default), the task looks for the run once right after the dispatch and returns; the run outputs are empty if GitHub has not registered the run yet."
+        description = "When `true`, looks for the created run for up to 30 seconds, then polls it until it is completed. When `false` (default), the task still looks for the created run for up to 30 seconds (GitHub can take a few seconds to expose a freshly dispatched run) and returns as soon as it is found, without waiting for it to complete. If the run id was returned by the dispatch but the run is still not visible after 30 seconds, the task fails."
     )
     @Builder.Default
     @PluginProperty(group = "execution")
@@ -203,7 +218,7 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
         GHWorkflowRun run;
         if (dispatchedRunId.isPresent()) {
             logger.debug("Run id {} taken from the dispatch response (return_run_details)", dispatchedRunId.get());
-            run = repo.getWorkflowRun(dispatchedRunId.get());
+            run = getVisibleRun(repo, dispatchedRunId.get(), logger);
         } else {
             logger.debug("The dispatch response had no run id, falling back to the lookup of the newest workflow_dispatch run");
             if (!canTrackRun) {
@@ -213,11 +228,10 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
                 return Output.builder().build();
             }
 
-            var lookupTimeout = rWait ? LOOKUP_TIMEOUT : Duration.ZERO;
-            run = findNewRun(repo, workflow, rRef, lastKnownRunId, lookupTimeout);
+            run = findNewRun(repo, workflow, rRef, lastKnownRunId, rWait ? lookupTimeout : Duration.ZERO);
             if (run == null) {
                 if (rWait) {
-                    throw new IllegalStateException("The dispatched workflow run was not found after " + LOOKUP_TIMEOUT);
+                    throw new IllegalStateException("The dispatched workflow run was not found after " + lookupTimeout);
                 }
                 logger.warn("The dispatched workflow run is not visible on GitHub yet, returning without run details");
                 return Output.builder().build();
@@ -237,7 +251,7 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
             throw new IllegalStateException("The execution was killed, workflow run " + startedRunId + " was cancelled");
         }
 
-        return toOutput(waitForCompletion(runContext, repo.getWorkflowRun(startedRunId), repo));
+        return toOutput(waitForCompletion(runContext, run, repo));
     }
 
     private Optional<Long> dispatch(RunContext runContext, String rRepository, GHWorkflow workflow, String rRef) throws Exception {
@@ -326,10 +340,31 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
             if (candidate != null && candidate.getId() > lastKnownRunId) {
                 return candidate;
             }
-            if (!Instant.now().plus(LOOKUP_INTERVAL).isBefore(deadline)) {
+            if (!Instant.now().plus(lookupInterval).isBefore(deadline)) {
                 return null;
             }
-            Thread.sleep(LOOKUP_INTERVAL.toMillis());
+            Thread.sleep(lookupInterval.toMillis());
+        }
+    }
+
+    // GitHub is eventually consistent: a run id returned by the dispatch can answer 404 for a few seconds.
+    private GHWorkflowRun getVisibleRun(GHRepository repo, long runId, Logger logger) throws Exception {
+        var deadline = Instant.now().plus(lookupTimeout);
+        while (true) {
+            try {
+                return repo.getWorkflowRun(runId);
+            } catch (GHFileNotFoundException e) {
+                if (isKilled.get()) {
+                    throw new IllegalStateException("The execution was killed while waiting for workflow run " + runId + " to become visible", e);
+                }
+                if (!Instant.now().plus(lookupInterval).isBefore(deadline)) {
+                    throw new IllegalStateException(
+                        "Workflow run " + runId + " dispatched on " + repo.getFullName() + " is still not visible after " + lookupTimeout
+                            + ", check the run on GitHub and retry", e);
+                }
+                logger.debug("Workflow run {} is not visible yet (404), retrying in {}", runId, lookupInterval);
+                Thread.sleep(lookupInterval.toMillis());
+            }
         }
     }
 
@@ -355,7 +390,7 @@ public class RunWorkflow extends AbstractGithubTask implements RunnableTask<RunW
                 throw new IllegalStateException("Workflow run " + run.getId() + " did not complete within " + rWaitTimeout);
             }
             Thread.sleep(rPollInterval.toMillis());
-            run = repo.getWorkflowRun(run.getId());
+            run = getVisibleRun(repo, run.getId(), logger);
             logger.debug("Workflow run {} status: {}", run.getId(), run.getStatus());
         }
 

@@ -63,6 +63,47 @@ public class RunWorkflowTest extends AbstractGithubClientTest {
     }
 
     @Test
+    void testRunWorkflowRetriesWhenDispatchedRunIsNotVisibleYet() throws Exception {
+        MockController.runStatus = "queued";
+        MockController.runNotFoundResponses.set(3);
+
+        var output = builder(false, true)
+            .lookupInterval(Duration.ofMillis(50))
+            .build()
+            .run(runContextFactory.of());
+
+        assertThat(output.getRunId()).isEqualTo(101L);
+        assertThat(output.getStatus()).isEqualTo("queued");
+        assertThat(MockController.runLookups.get()).isEqualTo(4);
+    }
+
+    @Test
+    void testWaitRetriesWhenDispatchedRunIsNotVisibleYet() throws Exception {
+        MockController.runNotFoundResponses.set(3);
+
+        var output = builder(true, true)
+            .lookupInterval(Duration.ofMillis(50))
+            .build()
+            .run(runContextFactory.of());
+
+        assertThat(output.getConclusion()).isEqualTo("success");
+    }
+
+    @Test
+    void testRunWorkflowFailsWhenDispatchedRunStaysNotVisible() {
+        MockController.runNotFoundResponses.set(Integer.MAX_VALUE);
+        var task = builder(false, true)
+            .lookupInterval(Duration.ofMillis(50))
+            .lookupTimeout(Duration.ofMillis(300))
+            .build();
+
+        var exception = assertThrows(IllegalStateException.class, () -> task.run(runContextFactory.of()));
+
+        assertThat(exception.getMessage()).contains("Workflow run 101").contains("still not visible");
+        assertThat(MockController.runLookups.get()).isGreaterThan(1);
+    }
+
+    @Test
     void testDispatchFailureIsReported() {
         MockController.dispatchFails = true;
 

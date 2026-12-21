@@ -42,6 +42,8 @@ public abstract class AbstractGithubClientTest {
         MockController.runCancelled = false;
         MockController.dispatchReturnsRunDetails = true;
         MockController.dispatchFails = false;
+        MockController.runNotFoundResponses.set(0);
+        MockController.runLookups.set(0);
         MockController.archiveMissing = false;
         MockController.archiveRedirect = null;
         MockController.archiveRenamed = false;

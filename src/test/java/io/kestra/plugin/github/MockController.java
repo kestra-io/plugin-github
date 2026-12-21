@@ -12,6 +12,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Controller()
 @Consumes("application/json")
@@ -266,6 +267,8 @@ public class MockController {
     public static volatile boolean runCancelled = false;
     public static volatile boolean dispatchReturnsRunDetails = true;
     public static volatile boolean dispatchFails = false;
+    public static final AtomicInteger runNotFoundResponses = new AtomicInteger();
+    public static final AtomicInteger runLookups = new AtomicInteger();
 
     private static String runJson(long id, String status, String conclusion) {
         return """
@@ -312,6 +315,10 @@ public class MockController {
     @Get("/repos/kestra-io/mock-kestra/actions/runs/101")
     public HttpResponse<String> getRun(HttpRequest<?> request) {
         capture(request);
+        runLookups.incrementAndGet();
+        if (runNotFoundResponses.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            return HttpResponse.notFound("{\"message\":\"Not Found\",\"status\":\"404\"}");
+        }
         return HttpResponse.ok(runJson(101, runStatus, "completed".equals(runStatus) ? runConclusion : null));
     }
     @Get("/repos/kestra-io/mock-kestra/actions/runs/101/jobs")
