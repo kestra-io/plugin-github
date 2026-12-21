@@ -7,6 +7,8 @@ import io.kestra.plugin.github.AbstractGithubClientTest;
 import io.kestra.plugin.github.MockController;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GitHubBuilder;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -60,6 +62,91 @@ public class RunWorkflowTest extends AbstractGithubClientTest {
         assertThat(output.getHtmlUrl()).isEqualTo("https://github.com/kestra-io/mock-kestra/actions/runs/101");
         assertThat(output.getStatus()).isEqualTo("queued");
         assertThat(output.getConclusion()).isNull();
+    }
+
+    private GHRepository repository() throws Exception {
+        return new GitHubBuilder()
+            .withEndpoint(embeddedServer.getURI().toString())
+            .withOAuthToken("test-token")
+            .build()
+            .getRepository("kestra-io/mock-kestra");
+    }
+
+    @Test
+    void testRunWorkflowRetriesWhenDispatchedRunIsNotVisibleYet() throws Exception {
+        MockController.runStatus = "queued";
+        MockController.runNotFoundResponses.set(2);
+
+        var output = task(false, true).run(runContextFactory.of());
+
+        assertThat(output.getRunId()).isEqualTo(101L);
+        assertThat(output.getStatus()).isEqualTo("queued");
+        assertThat(MockController.runLookups.get()).isEqualTo(3);
+    }
+
+    @Test
+    void testWaitRetriesWhenDispatchedRunIsNotVisibleYet() throws Exception {
+        MockController.runNotFoundResponses.set(1);
+
+        var output = task(true, true).run(runContextFactory.of());
+
+        assertThat(output.getConclusion()).isEqualTo("success");
+    }
+
+    @Test
+    void testWaitRetriesWhenRunIsNotVisibleWhilePolling() throws Exception {
+        MockController.runStatus = "in_progress";
+        MockController.runNotFoundAfterFirstLookup.set(1);
+        var task = builder(true, true)
+            .pollInterval(Property.ofValue(Duration.ofMillis(50)))
+            .build();
+
+        var output = task.run(runContextFactory.of());
+
+        assertThat(output.getStatus()).isEqualTo("completed");
+        assertThat(output.getConclusion()).isEqualTo("success");
+        assertThat(MockController.runLookups.get()).isEqualTo(3);
+    }
+
+    @Test
+    void testRunWorkflowFailsWhenDispatchedRunStaysNotVisible() throws Exception {
+        MockController.runNotFoundResponses.set(Integer.MAX_VALUE);
+        var repo = repository();
+        var task = task(false, true);
+
+        var exception = assertThrows(IllegalStateException.class,
+            () -> task.getVisibleRun(repo, 101L, runContextFactory.of().logger(), Duration.ofMillis(300), Duration.ofMillis(50)));
+
+        assertThat(exception.getMessage()).contains("Workflow run 101").contains("still not visible");
+        assertThat(MockController.runLookups.get()).isGreaterThan(1);
+    }
+
+    @Test
+    void testKillDuringNotVisibleWindowKeepsCancellingUntilItSucceeds() throws Exception {
+        MockController.runNotFoundResponses.set(3);
+        var repo = repository();
+        var task = task(false, true);
+        task.kill();
+
+        var exception = assertThrows(IllegalStateException.class,
+            () -> task.getVisibleRun(repo, 101L, runContextFactory.of().logger(), Duration.ofSeconds(5), Duration.ofMillis(50)));
+
+        assertThat(exception.getMessage()).contains("killed").contains("was cancelled");
+        assertThat(MockController.runCancelled).isTrue();
+    }
+
+    @Test
+    void testKillFailsWhenRunNeverBecomesCancellable() throws Exception {
+        MockController.runNotFoundResponses.set(Integer.MAX_VALUE);
+        var repo = repository();
+        var task = task(false, true);
+        task.kill();
+
+        var exception = assertThrows(IllegalStateException.class,
+            () -> task.getVisibleRun(repo, 101L, runContextFactory.of().logger(), Duration.ofMillis(300), Duration.ofMillis(50)));
+
+        assertThat(exception.getMessage()).contains("could not be cancelled");
+        assertThat(MockController.runCancelled).isFalse();
     }
 
     @Test
