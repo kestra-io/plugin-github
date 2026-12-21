@@ -268,6 +268,7 @@ public class MockController {
     public static volatile boolean dispatchReturnsRunDetails = true;
     public static volatile boolean dispatchFails = false;
     public static final AtomicInteger runNotFoundResponses = new AtomicInteger();
+    public static final AtomicInteger runNotFoundAfterFirstLookup = new AtomicInteger();
     public static final AtomicInteger runLookups = new AtomicInteger();
 
     private static String runJson(long id, String status, String conclusion) {
@@ -315,8 +316,13 @@ public class MockController {
     @Get("/repos/kestra-io/mock-kestra/actions/runs/101")
     public HttpResponse<String> getRun(HttpRequest<?> request) {
         capture(request);
-        runLookups.incrementAndGet();
+        var lookup = runLookups.incrementAndGet();
         if (runNotFoundResponses.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            return HttpResponse.notFound("{\"message\":\"Not Found\",\"status\":\"404\"}");
+        }
+        // 404 only once the first fetch succeeded, then the run completes
+        if (lookup > 1 && runNotFoundAfterFirstLookup.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            runStatus = "completed";
             return HttpResponse.notFound("{\"message\":\"Not Found\",\"status\":\"404\"}");
         }
         return HttpResponse.ok(runJson(101, runStatus, "completed".equals(runStatus) ? runConclusion : null));
