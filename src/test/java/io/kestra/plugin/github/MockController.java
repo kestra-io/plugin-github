@@ -234,6 +234,87 @@ public class MockController {
             """).header("Location", "https://github.com/kestra-io/mock-kestra/issues/42#issuecomment-100");
     }
 
+    // Repository as seen with a GitHub App installation token: every collaborator permission is false.
+    @Get("/repos/kestra-io/mock-kestra-app")
+    public HttpResponse<String> appTokenRepo(HttpRequest<?> request) {
+        capture(request);
+        return HttpResponse.ok("""
+            {
+              "id": 1296270,
+              "name": "mock-kestra-app",
+              "full_name": "kestra-io/mock-kestra-app",
+              "owner": {
+                  "login": "kestra-io"
+              },
+              "permissions": {
+                  "admin": false,
+                  "push": false,
+                  "pull": false
+              },
+              "default_branch": "main"
+            }
+            """);
+    }
+
+    @Post("/repos/kestra-io/mock-kestra-app/pulls")
+    public HttpResponse<String> createAppTokenPullRequest(HttpRequest<?> request, @Body String data) {
+        capture(request);
+        MockController.data = data;
+        return HttpResponse.created("""
+            {
+              "id": 2,
+              "number": 11,
+              "title": "Test Kestra Github plugin",
+              "html_url": "https://github.com/kestra-io/mock-kestra-app/pull/11",
+              "issue_url": "https://api.github.com/repos/kestra-io/mock-kestra-app/issues/11",
+              "state": "open",
+              "head": {
+                  "ref": "dev",
+                  "label": "kestra-io:dev"
+              },
+              "base": {
+                  "ref": "test",
+                  "label": "kestra-io:test"
+              },
+              "user": {
+                  "login": "kestra-io"
+              }
+            }
+            """);
+    }
+
+    @Get("/repos/kestra-io/mock-kestra-forbidden")
+    public HttpResponse<String> forbiddenRepo(HttpRequest<?> request) {
+        capture(request);
+        return HttpResponse.ok("""
+            {
+              "id": 1296271,
+              "name": "mock-kestra-forbidden",
+              "full_name": "kestra-io/mock-kestra-forbidden",
+              "owner": {
+                  "login": "kestra-io"
+              },
+              "permissions": {
+                  "admin": false,
+                  "push": false,
+                  "pull": false
+              },
+              "default_branch": "main"
+            }
+            """);
+    }
+
+    @Post("/repos/kestra-io/mock-kestra-forbidden/pulls")
+    public HttpResponse<String> createForbiddenPullRequest(HttpRequest<?> request) {
+        capture(request);
+        return HttpResponse.<String>status(HttpStatus.FORBIDDEN).body("""
+            {
+              "message": "Resource not accessible by integration",
+              "status": "403"
+            }
+            """);
+    }
+
     @Post("/repos/kestra-io/mock-kestra/pulls")
     public HttpResponse<String> createPullRequest(HttpRequest<?> request, @Body String data) {
         capture(request);
