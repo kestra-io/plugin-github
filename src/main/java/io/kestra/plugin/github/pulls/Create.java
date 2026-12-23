@@ -115,9 +115,7 @@ public class Create extends AbstractGithubTask implements RunnableTask<Create.Ou
         String rRepository = runContext.render(this.repository).as(String.class).orElse(null);
         GHRepository repo = gitHub.getRepository(rRepository);
 
-        // Don't check repo.hasPullAccess() here: the repository "permissions" field describes a user's
-        // collaborator role and is always false for a GitHub App installation token. If the token can't
-        // open the pull request, createPullRequest throws and the task fails.
+        // repo.hasPullAccess() is always false for GitHub App installation tokens, let the API decide
 
         String head = runContext.render(this.sourceBranch).as(String.class).orElse(null);
         String base = runContext.render(this.targetBranch).as(String.class).orElse(null);

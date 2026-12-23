@@ -6,6 +6,7 @@ import io.kestra.core.runners.RunContextFactory;
 import io.kestra.plugin.github.AbstractGithubClientTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.kohsuke.github.HttpException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +42,7 @@ public class CreatePullRequestTest extends AbstractGithubClientTest {
         var runContext = runContextFactory.of();
 
         var task = Create.builder()
-            .oauthToken(Property.ofValue(""))
+            .appInstallationToken(Property.ofValue("dummy"))
             .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
             .repository(Property.ofValue("kestra-io/mock-kestra-app"))
             .sourceBranch(Property.ofValue("dev"))
@@ -69,6 +70,8 @@ public class CreatePullRequestTest extends AbstractGithubClientTest {
             .title(Property.ofValue("Test Kestra Github plugin"))
             .build();
 
-        assertThatThrownBy(() -> task.run(runContext)).isInstanceOf(java.io.IOException.class);
+        assertThatThrownBy(() -> task.run(runContext))
+            .isInstanceOf(HttpException.class)
+            .hasMessageContaining("Resource not accessible by integration");
     }
 }
