@@ -58,7 +58,7 @@ dependencies {
 
     // shared Git kernel (brings jgit and kestra-api-client transitively as `api`)
     // its published variant enforces io.kestra:platform, which would downgrade bouncycastle below the declared version
-    api('io.kestra.plugin:plugin-git-lib:1.5.3') {
+    api('io.kestra.plugin:plugin-git-lib:1.5.4') {
         exclude group: 'io.kestra', module: 'platform'
     }
 }
