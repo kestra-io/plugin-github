@@ -4,7 +4,7 @@ Use the GitHub REST API from Kestra flows to automate issues, pull requests, Act
 
 ## Authentication
 
-Set `oauthToken` to a GitHub Personal Access Token (PAT) or a GitHub App installation token. Fine-grained PATs are preferred — scope them to the minimum repositories and permissions needed. Store the token in a [secret](https://kestra.io/docs/concepts/secret) and reference it with `{{ secret('GITHUB_TOKEN') }}`. The `cli.CLI` task uses the same `oauthToken` and exports it to the `gh` command line as `GH_TOKEN`. Values set in the task's `env` override it. For GitHub Enterprise Server, set `GH_HOST` in `env`, because `cli.CLI` has no `endpoint` property.
+Set `oauthToken` to a GitHub Personal Access Token (PAT) or a GitHub App installation token. Fine-grained PATs are preferred — scope them to the minimum repositories and permissions needed. Store the token in a [secret](https://kestra.io/docs/concepts/secret) and reference it with `{{ secret('GITHUB_TOKEN') }}`. The `cli.CLI` task uses the same `oauthToken` and exports it to the `gh` command line as `GH_TOKEN` and `GH_ENTERPRISE_TOKEN`. Values set in the task's `env` override them. For GitHub Enterprise Server, set `GH_HOST` in `env`, because `cli.CLI` has no `endpoint` property.
 
 `repositories.Clone` takes its own `githubApp` object (`clientId`, `installationId` or `organization`, `privateKey`, `endpoint`) and issues a fresh installation token on each run, or `username` and `password` (PAT) like `io.kestra.plugin.git.Clone`. `githubApp` cannot be combined with `username`, `password`, `privateKey` or `cloneSubmodules: true`.
 

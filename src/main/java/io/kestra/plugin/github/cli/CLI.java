@@ -32,7 +32,7 @@ import lombok.experimental.SuperBuilder;
     title = "Run GitHub CLI commands in a task runner",
     description = """
         Executes one or more `gh` commands via the configured task runner (Docker by default).
-        The `oauthToken` is exposed as `GH_TOKEN`. Values set in `env` override it.
+        The `oauthToken` is exported as `GH_TOKEN` and `GH_ENTERPRISE_TOKEN`. Values set in `env` override them.
         """
 )
 @Plugin(
@@ -80,8 +80,8 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
     @Schema(
         title = "GitHub OAuth token",
         description = """
-            GitHub personal access token or app installation token, exported as `GH_TOKEN`.
-            Values set in `env` override it.
+            GitHub personal access token or app installation token, exported as `GH_TOKEN` and `GH_ENTERPRISE_TOKEN`.
+            `gh` reads the first for github.com and the second for GitHub Enterprise Server. Values set in `env` override them.
             """
     )
     @PluginProperty(group = "connection", secret = true)
@@ -143,7 +143,11 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
 
         runContext.render(this.oauthToken).as(String.class)
             .filter(rToken -> !rToken.isBlank())
-            .ifPresent(rToken -> envs.put("GH_TOKEN", rToken));
+            .ifPresent(rToken -> {
+                envs.put("GH_TOKEN", rToken);
+                // gh reads GH_TOKEN only for github.com and *.ghe.com, and GH_ENTERPRISE_TOKEN for any other host
+                envs.put("GH_ENTERPRISE_TOKEN", rToken);
+            });
 
         // The user env goes last, so it overrides GH_TOKEN
         var rEnv = runContext.render(this.env).asMap(String.class, String.class);
