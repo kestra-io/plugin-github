@@ -6,8 +6,10 @@ import io.kestra.core.runners.RunContextFactory;
 import io.kestra.plugin.github.AbstractGithubClientTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.kohsuke.github.HttpException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @KestraTest
 public class CreatePullRequestTest extends AbstractGithubClientTest {
@@ -33,5 +35,43 @@ public class CreatePullRequestTest extends AbstractGithubClientTest {
 
         assertThat(run.getIssueUrl()).isNotNull();
         assertThat(run.getPullRequestUrl()).isNotNull();
+    }
+
+    @Test
+    void runWithAppInstallationToken() throws Exception {
+        var runContext = runContextFactory.of();
+
+        var task = Create.builder()
+            .appInstallationToken(Property.ofValue("dummy"))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .repository(Property.ofValue("kestra-io/mock-kestra-app"))
+            .sourceBranch(Property.ofValue("dev"))
+            .targetBranch(Property.ofValue("test"))
+            .title(Property.ofValue("Test Kestra Github plugin"))
+            .body(Property.ofValue("The repository permissions are all false, as with a GitHub App installation token"))
+            .build();
+
+        var run = task.run(runContext);
+
+        assertThat(run.getPullRequestUrl()).hasToString("https://github.com/kestra-io/mock-kestra-app/pull/11");
+        assertThat(run.getIssueUrl()).isNotNull();
+    }
+
+    @Test
+    void failsWhenTokenCannotCreatePullRequest() {
+        var runContext = runContextFactory.of();
+
+        var task = Create.builder()
+            .oauthToken(Property.ofValue(""))
+            .endpoint(Property.ofValue(embeddedServer.getURI().toString()))
+            .repository(Property.ofValue("kestra-io/mock-kestra-forbidden"))
+            .sourceBranch(Property.ofValue("dev"))
+            .targetBranch(Property.ofValue("test"))
+            .title(Property.ofValue("Test Kestra Github plugin"))
+            .build();
+
+        assertThatThrownBy(() -> task.run(runContext))
+            .isInstanceOf(HttpException.class)
+            .hasMessageContaining("Resource not accessible by integration");
     }
 }
