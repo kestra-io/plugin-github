@@ -51,7 +51,7 @@ public class CreatePullRequestTest extends AbstractGithubClientTest {
             .body(Property.ofValue("The repository permissions are all false, as with a GitHub App installation token"))
             .build();
 
-        Create.Output run = task.run(runContext);
+        var run = task.run(runContext);
 
         assertThat(run.getPullRequestUrl()).hasToString("https://github.com/kestra-io/mock-kestra-app/pull/11");
         assertThat(run.getIssueUrl()).isNotNull();
