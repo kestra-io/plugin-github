@@ -48,6 +48,9 @@ import lombok.experimental.SuperBuilder;
                   - id: gh_secure
                     type: io.kestra.plugin.github.cli.CLI
                     oauthToken: "{{ secret('GITHUB_TOKEN') }}"
+                    # The default image is Alpine and gh-secure is a bash script, so install bash first.
+                    beforeCommands:
+                      - apk add --no-cache bash
                     commands:
                       - gh extension install GitHubSecurityLab/gh-secure
                       # --repo is required because the task starts in an empty folder, --yes avoids the interactive prompt.
