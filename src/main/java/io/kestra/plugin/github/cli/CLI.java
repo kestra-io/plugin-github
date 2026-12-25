@@ -13,7 +13,6 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.runners.TaskRunner;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.scripts.exec.AbstractExecScript;
-import io.kestra.plugin.scripts.exec.scripts.models.DockerOptions;
 import io.kestra.plugin.scripts.exec.scripts.models.ScriptOutput;
 import io.kestra.plugin.scripts.runner.docker.Docker;
 
@@ -134,11 +133,6 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
         return commands
             .withEnv(this.getEnv(runContext))
             .run();
-    }
-
-    @Override
-    protected DockerOptions injectDefaults(RunContext runContext, DockerOptions original) {
-        return original;
     }
 
     private Map<String, String> getEnv(RunContext runContext) throws IllegalVariableEvaluationException {
