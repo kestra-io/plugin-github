@@ -143,8 +143,9 @@ public class CLI extends AbstractExecScript implements RunnableTask<ScriptOutput
             .filter(rToken -> !rToken.isBlank())
             .ifPresent(rToken -> {
                 envs.put("GH_TOKEN", rToken);
-                // gh reads GH_ENTERPRISE_TOKEN for GitHub Enterprise Server, which is selected with GH_HOST
-                if (rEnv.containsKey("GH_HOST")) {
+                // gh reads GH_ENTERPRISE_TOKEN for GitHub Enterprise Server, which is selected with a non-blank GH_HOST
+                var rGhHost = rEnv.get("GH_HOST");
+                if (rGhHost != null && !rGhHost.isBlank()) {
                     envs.put("GH_ENTERPRISE_TOKEN", rToken);
                 }
             });

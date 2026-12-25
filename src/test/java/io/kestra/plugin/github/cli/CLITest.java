@@ -196,4 +196,23 @@ class CLITest {
 
         assertThat(task.run(runContext).getExitCode()).isEqualTo(0);
     }
+
+    @Test
+    void blankGhHostShouldNotExportEnterpriseToken() throws Exception {
+        var task = CLI.builder()
+            .id(IdUtils.create())
+            .type(CLI.class.getName())
+            .taskRunner(Process.instance())
+            .oauthToken(Property.ofValue("fake-token"))
+            .env(Property.ofValue(Map.of("GH_HOST", "")))
+            .commands(Property.ofValue(List.of(
+                "test \"$GH_TOKEN\" = \"fake-token\"",
+                "test -z \"$GH_ENTERPRISE_TOKEN\""
+            )))
+            .build();
+
+        var runContext = TestsUtils.mockRunContext(runContextFactory, task, Map.of());
+
+        assertThat(task.run(runContext).getExitCode()).isEqualTo(0);
+    }
 }
