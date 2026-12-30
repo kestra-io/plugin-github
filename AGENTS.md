@@ -26,6 +26,7 @@ Single-module plugin. Source packages under `io.kestra.plugin`:
 - `io.kestra.plugin.github.actions.RunWorkflow`
 - `io.kestra.plugin.github.actions.Trigger`
 - `io.kestra.plugin.github.auth.AppToken`
+- `io.kestra.plugin.github.cli.CLI`
 - `io.kestra.plugin.github.code.Search`
 - `io.kestra.plugin.github.commits.Search`
 - `io.kestra.plugin.github.issues.Comment`

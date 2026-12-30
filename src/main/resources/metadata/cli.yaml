@@ -1,0 +1,8 @@
+group: io.kestra.plugin.github.cli
+name: "cli"
+title: "GitHub CLI"
+description: "Tasks that run GitHub CLI (gh) commands in a task runner."
+body: "Provide a GitHub token and a list of gh commands to run features that have no dedicated task, such as gh api, gh release, gh run or gh extensions, directly from Kestra."
+videos: []
+createdBy: "Kestra Core Team"
+managedBy: "Kestra Core Team"
