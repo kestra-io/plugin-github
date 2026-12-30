@@ -115,9 +115,7 @@ public class Create extends AbstractGithubTask implements RunnableTask<Create.Ou
         String rRepository = runContext.render(this.repository).as(String.class).orElse(null);
         GHRepository repo = gitHub.getRepository(rRepository);
 
-        if (!repo.hasPullAccess()) {
-            return Output.builder().build();
-        }
+        // repo.hasPullAccess() is always false for GitHub App installation tokens, let the API decide
 
         String head = runContext.render(this.sourceBranch).as(String.class).orElse(null);
         String base = runContext.render(this.targetBranch).as(String.class).orElse(null);
